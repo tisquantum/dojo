@@ -71,6 +71,167 @@ LINUX_PACKAGES = [
     PACKAGES[8],  # Ninja's
 ]
 
+# AppImage-only additions. The existing tarball toolchain remains linux-1.
+# SDL source checksum: mesonbuild/wrapdb tag sdl3_3.2.10-1, subprojects/sdl3.wrap.
+# Python and appimagetool checksums: publisher release-asset SHA-256 metadata.
+LINUX_APPIMAGE_VERSION = "linux-appimage-1"
+GLSLANG_SOURCE = ("https://github.com/KhronosGroup/glslang.git", "a8d28bd082bff18ffbe80996e922b012f915cf07")
+LINUX_APPIMAGE_PACKAGES = [p for p in LINUX_PACKAGES if not p[0].startswith("SDL3") and p[0] != "glslang"] + [
+    ("SDL3 source", "https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz",
+     "f87be7b4dec66db4098e9c167b2aa34e2ca10aeb5443bdde95ae03185ed513e0", "_sdl-source", "SDL3-3.2.10"),
+    ("Python and Tcl/Tk", "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/"
+     "cpython-3.12.16%2B20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+     "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461", "python", "python"),
+]
+APPIMAGE_RUNTIME = ("https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+                    "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46")
+APPIMAGE_RUNTIME_LICENSE = ("https://raw.githubusercontent.com/AppImage/type2-runtime/"
+                           "fedfad51acc2860b2916a1eef32ba4a500ff31ef/LICENSE",
+                           "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1")
+APPIMAGETOOL = ("https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
+                "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0")
+
+# Notice texts from the pinned Python publisher and the runtime's static dependencies.
+# This publisher catalog also documents licenses for build variants not used by Dojo.
+LINUX_RELEASE_NOTICES = [
+    [
+        "python/LICENSE",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE",
+        "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+    ],
+    [
+        "python/LICENSE.bdb.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.bdb.txt",
+        "3bdff06e69991c94664f2ef5c5f8096f60b7dbec071756ea6cc26b445e06ec5b"
+    ],
+    [
+        "python/LICENSE.bzip2.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.bzip2.txt",
+        "1f38bbc7caacafd65169276d759c0d88c991b753b643ce35d0e45ea1971dd441"
+    ],
+    [
+        "python/LICENSE.cpython.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.cpython.txt",
+        "86e61415828a8b5b06ec8d024e6f086ce155a8b85fd0c419c0ba4dc004e74fdd"
+    ],
+    [
+        "python/LICENSE.expat.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.expat.txt",
+        "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+    ],
+    [
+        "python/LICENSE.libX11.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libX11.txt",
+        "2daec087a88e7c9b8082557cdeebad5bbb8155a4137472f0b22e269cd99d0c1e"
+    ],
+    [
+        "python/LICENSE.libXau.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libXau.txt",
+        "56abe29bb1d9806a9e04fa9f80fed2c0f18027594df3f098148d814aef6bddfa"
+    ],
+    [
+        "python/LICENSE.libedit.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libedit.txt",
+        "29cea33c32bbc9785142386377915612a2fa786482c46843383384aded2e09b1"
+    ],
+    [
+        "python/LICENSE.libffi.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libffi.txt",
+        "deaf3a42effb551a5b140fa9afefed183a27f1341c6d1bf430d106a5e6931fc0"
+    ],
+    [
+        "python/LICENSE.liblzma.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.liblzma.txt",
+        "9a4062de0a2c388a98cf35a35d348b62fa97c838a71c3c28ee1a2d7d0a565b02"
+    ],
+    [
+        "python/LICENSE.libuuid.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libuuid.txt",
+        "122ee1f7e258f2c3c0e538a75c037684f420454bf3850ddc74ce750bbf5fe86b"
+    ],
+    [
+        "python/LICENSE.libxcb.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.libxcb.txt",
+        "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd"
+    ],
+    [
+        "python/LICENSE.mpdecimal.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.mpdecimal.txt",
+        "669512af7219f58be03a398766d7c9da11a3b3df9d3f05cb74c5ceca25c8da3b"
+    ],
+    [
+        "python/LICENSE.ncurses.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.ncurses.txt",
+        "87a4c4442337b8968ef956031c406b74f9cb7149b7ba87311bdaba534816201c"
+    ],
+    [
+        "python/LICENSE.openssl-3.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.openssl-3.txt",
+        "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+    ],
+    [
+        "python/LICENSE.sqlite.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.sqlite.txt",
+        "38bef3d28b24f145ea293bd3b6eb4b20396982abc8303128fb493986ea5bc719"
+    ],
+    [
+        "python/LICENSE.tcl.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.tcl.txt",
+        "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16"
+    ],
+    [
+        "python/LICENSE.tix.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.tix.txt",
+        "3ac5cdd0bef6c43ce34c6a7ced452081d9e5a0bf94082b9f9147d23ec9e214f5"
+    ],
+    [
+        "python/LICENSE.zlib-ng.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.zlib-ng.txt",
+        "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee"
+    ],
+    [
+        "python/LICENSE.zlib.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.zlib.txt",
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    ],
+    [
+        "python/LICENSE.zstd.txt",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/LICENSE.zstd.txt",
+        "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+    ],
+    [
+        "python/python-licenses.rst",
+        "https://raw.githubusercontent.com/astral-sh/python-build-standalone/48d61fcd7d85d7013b95576f62f779008c316a63/python-licenses.rst",
+        "e43fb936c6655d7996dba480d7ebdea492d6040ec388eb8ed9d1000f72de8cab"
+    ],
+    [
+        "appimage/musl-COPYRIGHT",
+        "https://raw.githubusercontent.com/ifduyue/musl/v1.2.5/COPYRIGHT",
+        "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+    ],
+    [
+        "appimage/libfuse-LGPL2.txt",
+        "https://raw.githubusercontent.com/libfuse/libfuse/fuse-3.15.0/LGPL2.txt",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    ],
+    [
+        "appimage/libfuse-GPL2.txt",
+        "https://raw.githubusercontent.com/libfuse/libfuse/fuse-3.15.0/GPL2.txt",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+    ],
+    [
+        "appimage/squashfuse-LICENSE",
+        "https://raw.githubusercontent.com/vasi/squashfuse/0.5.2/LICENSE",
+        "9e909cc8a8ba27b1a649c964cf9eda37de911f3138c2b64e6d2f01703904ac13"
+    ],
+    [
+        "appimage/zlib-LICENSE",
+        "https://raw.githubusercontent.com/madler/zlib/v1.3.1/LICENSE",
+        "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+    ]
+]
+
+
 # Bumped when PACKAGES or the trimming changes; the launcher and the build check it.
 TOOLCHAIN_VERSION = "2"
 LINUX_TOOLCHAIN_VERSION = "linux-1"
@@ -262,6 +423,9 @@ def trim_llvm_mingw(root):
 
 def main():
     args = sys.argv[1:]
+    appimage = "--appimage" in args
+    if appimage:
+        args.remove("--appimage")
     downloads = None
     if "--downloads" in args:
         i = args.index("--downloads")
@@ -274,6 +438,10 @@ def main():
 
     linux = sys.platform.startswith("linux")
     packages, version = (LINUX_PACKAGES, LINUX_TOOLCHAIN_VERSION) if linux else (PACKAGES, TOOLCHAIN_VERSION)
+    if appimage:
+        if not linux:
+            raise SystemExit("--appimage requires Linux")
+        packages, version = LINUX_APPIMAGE_PACKAGES, LINUX_APPIMAGE_VERSION
     stamp = os.path.join(root, "TOOLCHAIN_VERSION")
     if os.path.isfile(stamp) and open(stamp).read().strip() == version:
         print("toolchain %s is ready in %s" % (version, root))
@@ -284,6 +452,7 @@ def main():
         download(url, archive, expected)
         dest = os.path.join(root, folder)
         if not archive.endswith((".zip", ".tar.gz", ".tar.xz", ".deb")):
+            os.makedirs(dest, exist_ok=True)
             shutil.copyfile(archive, os.path.join(dest, os.path.basename(archive)))
             continue
         if os.path.isdir(dest) and folder not in unpacked:
@@ -294,6 +463,11 @@ def main():
         if name == "llvm-mingw":
             trim_llvm_mingw(dest)
         remove_unused(name, dest)
+    if appimage:
+        from linux_runtime import build_sdl, build_glslang, bundle_cpp_runtime
+        build_sdl(root)
+        build_glslang(root, GLSLANG_SOURCE)
+        bundle_cpp_runtime(root)
     with open(stamp, "w") as f:
         f.write(version + "\n")
     print("toolchain %s is ready in %s" % (version, root))
