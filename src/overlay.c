@@ -40,7 +40,7 @@ enum {
     ONLINE_ROW_COUNT
 };
 #define REPLAYS_SHOWN 12
-enum { PRIVATE_CREATE, PRIVATE_JOIN, PRIVATE_HOST_DIRECT, PRIVATE_JOIN_DIRECT, PRIVATE_BACK, PRIVATE_COUNT };
+enum { PRIVATE_CREATE, PRIVATE_JOIN, PRIVATE_HOST_DIRECT, PRIVATE_JOIN_DIRECT, PRIVATE_SET, PRIVATE_BACK, PRIVATE_COUNT };
 enum { CODE_ENTRY, CODE_GO, CODE_BACK, CODE_COUNT };
 enum { WAIT_LEAVE, WAIT_WATCH, WAIT_COUNT };
 
@@ -54,7 +54,7 @@ static int sReplayCount;
 static const char *const sMainLabels[MAIN_COUNT] = {"Resume", "Play online", "Options", "Controls", "Quit game"};
 static const char *const sOptionLabels[OPT_COUNT] = {
     "Frame rate", "Resolution", "Aspect ratio", "Renderer", "Downsampling", "CRT", "CRT curvature", "Display",
-    "VSync", "Volume", "Frame counter", "Online input delay", "Quick play ping", "Online set", "Original bugs", "Extras", "Blood", "Back",
+    "VSync", "Volume", "Frame counter", "Online input delay", "Quick play filter", "Private match set", "Original bugs", "Extras", "Blood", "Back",
 };
 static const char *const sControlLabels[CTL_BIND] = {
     "Player 1 gamepad", "Player 2 gamepad", "Keyboard & mouse", "Left stick moves", "Stick dead zone", "Rumble",
@@ -64,7 +64,7 @@ static const char *const sOnlineLabels[ONLINE_ROW_COUNT] = {"Quick play", "Priva
                                                             "Private hill (by code)", "Replays", "Back"};
 static const char *const sPrivateLabels[PRIVATE_COUNT] = {"Create a room", "Join a room",
                                                           "Host directly (no server)", "Join directly by address",
-                                                          "Back"};
+                                                          "", "Back"};
 
 static OverlayContext sContext;
 static void (*sApply)(OverlayChange change);
@@ -572,6 +572,16 @@ static void Change(int dir)
         }
         break;
     case PAGE_PRIVATE:
+        if (sRow == PRIVATE_SET) {
+            static const int sets[] = {0, 1, 2, 3, 5};
+            int at = 0;
+            while (at < 5 && sets[at] != g_settings.firstTo) {
+                at++;
+            }
+            g_settings.firstTo = sets[Step(at == 5 ? 0 : at, dir ? dir : 1, 0, 4)];
+            sDirty = 1;
+            return;
+        }
         if (dir != 0) {
             return;
         }
@@ -917,16 +927,16 @@ static void OptionValue(int row, char *out, size_t size)
         break;
     case OPT_FIRST_TO:
         if (s->firstTo) {
-            snprintf(out, size, "First to %d (the longer of the two players' wins)", s->firstTo);
+            snprintf(out, size, "First to %d (when you host a private match)", s->firstTo);
         } else {
-            snprintf(out, size, "No end (play until someone leaves)");
+            snprintf(out, size, "No end (when you host; quick play: best of 3)");
         }
         break;
     case OPT_QUICK_PING:
         if (s->quickMaxPing) {
             snprintf(out, size, "Up to %d ms (anyone after 30 s)", s->quickMaxPing);
         } else {
-            snprintf(out, size, "Anyone");
+            snprintf(out, size, "Anyone (no filter)");
         }
         break;
     case OPT_DELAY:
@@ -1042,7 +1052,16 @@ static const char *RowLabel(int row, char *buffer, size_t size)
             return buffer;
         }
         return sReplayCount ? "Back" : "No replays yet (online matches are saved)   Back";
-    case PAGE_PRIVATE: return sPrivateLabels[row];
+    case PAGE_PRIVATE:
+        if (row == PRIVATE_SET) {
+            if (g_settings.firstTo) {
+                snprintf(buffer, size, "Set, if you host:  < First to %d >", g_settings.firstTo);
+            } else {
+                snprintf(buffer, size, "Set, if you host:  < No end >");
+            }
+            return buffer;
+        }
+        return sPrivateLabels[row];
     case PAGE_CODE:
         if (row == CODE_ENTRY) {
             if (sCodeKind == CODE_ADDRESS) {

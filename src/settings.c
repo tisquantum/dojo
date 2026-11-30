@@ -12,7 +12,7 @@ const char *const SETTINGS_DOWNSAMPLES[SETTINGS_DOWNSAMPLE_COUNT] = {"off", "smo
 const char *const SETTINGS_CRTS[SETTINGS_CRT_COUNT] = {"off", "scanlines", "aperture", "mask"};
 
 Settings g_settings = {0, 4, SETTINGS_ASPECT_AUTO, 0, 0, 0, 100, 0, 0, 50, 100, 1, 0, {"auto", "auto"}, {"", ""}, {{0}}, {0},
-                       "", "dojo-matchmaker.fly.dev:7777", 7778, 1, 0, -1, 160, 0};
+                       "", "dojo-matchmaker.fly.dev:7777", 7778, 1, 0, -1, 0, 0};
 
 static int sScripted;
 
@@ -25,7 +25,7 @@ static const struct {
     {"show_fps", &g_settings.showFps},  {"analog_stick", &g_settings.analog}, {"p2p_port", &g_settings.p2pPort},
     {"watch_hill", &g_settings.watch},  {"offline", &g_settings.offline}, {"stick_deadzone", &g_settings.deadzone},
     {"rumble", &g_settings.rumble},     {"dualsense_haptics", &g_settings.haptics},
-    {"online_delay", &g_settings.onlineDelay},  {"quick_max_ping", &g_settings.quickMaxPing},
+    {"online_delay", &g_settings.onlineDelay},  {"quick_ping_limit", &g_settings.quickMaxPing},
     {"online_first_to", &g_settings.firstTo},
     {"fix_original_bugs", &g_settings.fixBugs}, {"extras", &g_settings.extras},
     {"japanese_blood", &g_settings.jpBlood},

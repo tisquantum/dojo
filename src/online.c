@@ -48,7 +48,7 @@
  * sound and the unused billboard kinds' UVs as on the console, not from the stack (0.1.9). 7: the pause menu, Open World
  * and the running-attack warp fixed (made for 0.1.10, whose release shipped an older decompilation). 8: the decompilation
  * those are in, first shipped in 0.1.12. */
-#define SIM_REVISION    8
+#define SIM_REVISION    9
 #define PUNCH_MS        150
 #define RELAY_AFTER_MS  1500 /* no direct answer by then: through the server */
 #define SETUP_GIVE_UP_MS 20000
@@ -183,6 +183,18 @@ static void Message(const char *text)
     snprintf(O.message, sizeof(O.message), "%s", text);
     O.hasMessage = 1;
     fprintf(stderr, "online: %u ms: %s\n", (unsigned)SDL_GetTicks(), text);
+}
+
+/* What this machine knows of the way to the opponent, for the reason a match failed: the ping, and whether it
+ * is direct or through the server (the ping is the shortest round trip; none means nothing came back). */
+static void PingNote(char *out, size_t size)
+{
+    if (O.rttSamples > 0) {
+        snprintf(out, size, "Ping to %s: %u ms, %s.", O.peerName, (unsigned)O.rttMs,
+                 O.direct ? "direct" : "through the server");
+    } else {
+        snprintf(out, size, "Nothing came back from %s.", O.peerName);
+    }
 }
 
 const char *OnlineTakeMessage(void)
@@ -729,6 +741,21 @@ static void SaveReplay(void)
     }
 }
 
+#define QUICK_FIRST_TO 2 /* quick play is a best of three */
+
+/* The set's length, which no one negotiates: quick play's is fixed, a hill's match is one bout, and a private match
+ * plays the length its host (side 0: a room's creator, or the one hosting directly) chose in the menu. */
+static int SetLength(void)
+{
+    if (O.mode == ONLINE_KOTH) {
+        return 0;
+    }
+    if (O.mode == ONLINE_QUICK) {
+        return QUICK_FIRST_TO;
+    }
+    return O.role == 0 ? g_settings.firstTo : O.peerFirstTo;
+}
+
 /* The set's score from this machine's side, as "You 2 - 1 NAME", and whether someone has won it. */
 static int SetScore(char *out, size_t size)
 {
@@ -908,8 +935,14 @@ static void ServerLine(char *line)
         if ((uint32_t)id == O.matchId && O.state == ONLINE_SETUP) {
             O.matchId = 0;
             O.state = ONLINE_WAITING;
-            snprintf(O.waitText, sizeof(O.waitText), "%s was too far away (%lu ms). Looking for another opponent...",
-                     O.peerName, ms);
+            if (g_settings.quickMaxPing && (int)ms > g_settings.quickMaxPing) {
+                snprintf(O.waitText, sizeof(O.waitText),
+                         "%s: %lu ms, over your limit of %d ms. Looking for another opponent...", O.peerName, ms,
+                         g_settings.quickMaxPing);
+            } else {
+                snprintf(O.waitText, sizeof(O.waitText),
+                         "%s: %lu ms, over their quick play limit. Looking for another opponent...", O.peerName, ms);
+            }
         }
     } else if (strcmp(word, "PEERLEFT") == 0) {
         unsigned long id = 0;
@@ -922,6 +955,11 @@ static void ServerLine(char *line)
                 EndMatch(text); /* the other side saw the set end first */
             } else if (O.wins[0] + O.wins[1] > 0) {
                 snprintf(text, sizeof(text), "Your opponent left. %s.", score);
+                EndMatch(text);
+            } else if (O.state == ONLINE_SETUP) {
+                char note[96];
+                PingNote(note, sizeof(note));
+                snprintf(text, sizeof(text), "%s left before the match started. %s", O.peerName, note);
                 EndMatch(text);
             } else {
                 EndMatch("Your opponent left.");
@@ -1154,16 +1192,19 @@ static void UpdateSetup(void)
         if (O.peerHash != O.startHash) {
             SendPeerText("BYE");
             SendServer("LEAVE");
+            char note[96], text[160];
+            PingNote(note, sizeof(note));
             O.matchId = 0;
             O.state = O.serverless ? AfterMatch() : ONLINE_IDLE;
-            Message("Your opponent's game differs from yours (another version of the port, system or disc).");
+            snprintf(text, sizeof(text), "%s's game differs from yours (another version, system or disc). %s",
+                     O.peerName, note);
+            Message(text);
             return;
         }
         O.ticks = O.peerTicks > HostOwnTicksPerFrame() ? O.peerTicks : HostOwnTicksPerFrame();
         O.rules = O.peerRules & HostOwnRules() & PC_RULE_ALL; /* a rule only both players have on */
         O.delay = O.peerDelay > O.ownDelay ? O.peerDelay : O.ownDelay;
-        /* the set: the longer of the two asked for (a hill's match is one bout whatever) */
-        O.firstTo = O.mode == ONLINE_KOTH ? 0 : (O.peerFirstTo > g_settings.firstTo ? O.peerFirstTo : g_settings.firstTo);
+        O.firstTo = SetLength();
         O.sentReady = 1;
         SendPeerText("READY");
     }
@@ -1175,11 +1216,16 @@ static void UpdateSetup(void)
     }
     if (now - O.setupStartMs > SETUP_GIVE_UP_MS) {
         int serverless = O.serverless;
+        char note[96], text[200];
+        PingNote(note, sizeof(note));
         SendServer("LEAVE");
         O.matchId = 0;
         O.state = serverless ? AfterMatch() : ONLINE_IDLE;
-        Message(serverless ? "Could not reach the host. Over the internet the host's router must forward the UDP port."
-                           : "Could not reach your opponent.");
+        snprintf(text, sizeof(text), "%s %s",
+                 serverless ? "Could not reach the host (its router must forward the UDP port)."
+                            : "Could not finish connecting in 20 seconds.",
+                 note);
+        Message(text);
     }
 }
 
@@ -1593,11 +1639,22 @@ void OnlineDescribe(char *out, int size)
     case ONLINE_SETUP:
         if (O.serverless && O.role == 1) {
             snprintf(out, (size_t)size, "Connecting to the host...");
-        } else if (O.rttSamples > 0) {
-            snprintf(out, (size_t)size, "Opponent found: %s, %u ms (%s). Connecting...", O.peerName,
-                     (unsigned)O.rttMs, O.direct ? "direct" : "through the server");
         } else {
-            snprintf(out, (size_t)size, "Opponent found: %s. Connecting...", O.peerName);
+            char ping[48] = "", set[40] = "";
+            int length = SetLength();
+            if (O.rttSamples > 0) {
+                snprintf(ping, sizeof(ping), ", %u ms (%s)", (unsigned)O.rttMs, O.direct ? "direct" : "through the server");
+            }
+            if (O.mode == ONLINE_QUICK) {
+                snprintf(set, sizeof(set), " Set: best of 3.");
+            } else if (O.mode != ONLINE_KOTH && (O.haveHello || O.role == 0)) {
+                if (length) {
+                    snprintf(set, sizeof(set), " Set: first to %d.", length);
+                } else {
+                    snprintf(set, sizeof(set), " Set: no end.");
+                }
+            }
+            snprintf(out, (size_t)size, "Opponent found: %s%s.%s Connecting...", O.peerName, ping, set);
         }
         break;
     case ONLINE_PLAYING:

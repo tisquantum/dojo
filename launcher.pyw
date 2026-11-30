@@ -26,7 +26,7 @@ import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-DOJO_VERSION = "0.1.13"
+DOJO_VERSION = "0.1.14"
 
 # The folder of Dojo.exe in a release, of this file in a checkout.
 PORT_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -266,7 +266,7 @@ DEFAULTS = {
     "aspect": "auto", "name": default_name(), "server": "dojo-matchmaker.fly.dev:7777",
     "fps": 0, "scale": 4, "software": 0, "fullscreen": 0, "vsync": 0, "volume": 100, "show_fps": 0,
     "analog_stick": 0, "p2p_port": 7778, "watch_hill": 1, "offline": 0, "stick_deadzone": 50, "rumble": 100,
-    "dualsense_haptics": 1, "keyboard_player": 1, "online_delay": -1, "quick_max_ping": 160,
+    "dualsense_haptics": 1, "keyboard_player": 1, "online_delay": -1, "quick_ping_limit": 0,
     "online_first_to": 0, "fix_original_bugs": 0, "extras": 0, "japanese_blood": 0,
     "downsample": "off", "crt": "off", "crt_curvature": 0,
 }
@@ -1222,10 +1222,10 @@ class Launcher:
               ["Auto (lowest for the connection)"] + ["%d frame%s (%d ms)" % (d, "" if d == 1 else "s",
                                                                            round(d * 1001 / 60)) for d in range(9)],
               list(range(-1, 9)))
-        combo(12, 2, "Quick play ping", "quick_max_ping",
-              ["Anyone"] + ["Up to %d ms (anyone after 30 s)" % v for v in (80, 120, 160, 200, 250, 300)],
+        combo(12, 2, "Quick play ping filter", "quick_ping_limit",
+              ["Anyone (no filter)"] + ["Up to %d ms (anyone after 30 s)" % v for v in (80, 120, 160, 200, 250, 300)],
               [0, 80, 120, 160, 200, 250, 300])
-        combo(13, 2, "Online set", "online_first_to",
+        combo(13, 2, "Private match set (if you host)", "online_first_to",
               ["No end (until someone leaves)", "First to 1", "First to 2", "First to 3", "First to 5"],
               [0, 1, 2, 3, 5])
 

@@ -174,8 +174,8 @@ The launcher's Settings tab and the in-game options menu (**F1**) change the sam
 | `server` | `host:port` | The matchmaking server. The official one is `dojo-matchmaker.fly.dev:7777`. |
 | `offline` | 0 / 1 | 1: never contact the server (direct matches still work). |
 | `p2p_port` | UDP port, default 7778 | The port a direct match is hosted on. |
-| `quick_max_ping` | ms, 0 for anyone | Quick play turns down a farther opponent for your first 30 s in the queue. |
-| `online_first_to` | 0 (no end), 1, 2, 3, 5 | Online matches end when a player wins this many bouts. |
+| `quick_ping_limit` | ms, default 0 (anyone) | Opt-in filter: your quick play turns down a farther opponent for your first 30 s in the queue. Off by default, so quick play matches anyone, whatever the ping. (Named `quick_max_ping` before 0.1.14, whose 160 default is dropped.) |
+| `online_first_to` | 0 (no end), 1, 2, 3, 5 | The set length of a private match you host: it ends when a player wins this many bouts. Quick play is always a best of three (first to 2), the hill one bout. |
 | `online_delay` | `-1` (auto) or 0 to 8 | Online input delay in fields (1/60 s). Auto measures the round trip while the match is set up and takes the least that leaves rollback a field or two to hide: 0 on a LAN, 1 at about 70 ms, 2 from 100 ms. Both players get the larger of their two choices. |
 | `watch_hill` | 0 / 1 | Watch King of the Hill fights while waiting in line. |
 | `fix_original_bugs` | 0 / 1 | Fix the original game's bugs (below). |
@@ -219,11 +219,11 @@ online fight. Memory cards are off during online matches; your own game is set a
 
 While a match is being set up you see your opponent's round trip and whether the connection is direct; during
 it the banner shows the round trip, the input delay and the deepest rollback lately. Quick play turns down an
-opponent further than **Quick play ping** (160 ms by default) for your first 30 seconds in the queue, then takes
-anyone. Sounds that a rollback finds you should have heard (a clash the prediction missed) play after all, a
-few frames late. The banner keeps the score of the match (You 2 - 1 NAME); with **Online set** at "first to N"
-(F1 Options or the launcher; the longer of the two players' choices counts) the match ends when someone wins
-the set. Every online match is saved to `replays/`; **Play online, Replays** plays one back (replays play only
+opponent further than your **Quick play ping filter** (off by default: anyone) for your first 30 seconds in the
+queue, then takes anyone. Sounds that a rollback finds you should have heard (a clash the prediction missed) play after all, a
+few frames late. The banner keeps the score of the match (You 2 - 1 NAME); the match ends when someone wins the set: first to 2 (a best of three) in
+quick play, one bout on the hill, and in a private match the length its host chose (Private match, "Set, if you
+host", or the launcher's Private match set; the guest sees it while connecting). Every online match is saved to `replays/`; **Play online, Replays** plays one back (replays play only
 on the version that made them).
 
 ## For developers
