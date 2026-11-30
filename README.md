@@ -128,7 +128,7 @@ The defaults (every button can be rebound in the launcher's **Controls** tab, or
 | L2 / R2 | 1 / 3 | Triggers |
 | Start / Select | Enter / Backspace | Start / Back |
 | Options menu | F1 or Esc | Guide button, or L3 + R3 held together (two or three inputs of your choice: the launcher's Controls tab) |
-| Go back, leave a queue or a match | Hold Backspace for 2 seconds | Hold Back for 2 seconds |
+| Go back, leave a queue or a match | Hold Backspace for 2 seconds | Hold Select for 2 seconds |
 | Leave a mode for the main menu (a bout, its replay, the story's scenes, character select and the rest; not online) | Hold Enter + Backspace for 1 second | Hold Start + Select for 1 second (Select alone, outside a bout) |
 | Full screen | F11 | |
 
@@ -271,7 +271,7 @@ can also go player to player with no server: **Host directly** waits on UDP port
 `dojo.ini`; forward it on the router to play over the internet) and shows this PC's addresses, and **Join
 directly by address** connects to one. The rest go through the server (its README says
 how to run it on fly.io; `server = host:port` in `dojo.ini` points the game at it, `name = ...` sets the
-name others see). Holding Back (Backspace or the gamepad's back button) for two seconds leaves a queue, goes
+name others see). Holding Select (Backspace or the gamepad's Select / Back button) for two seconds leaves a queue, goes
 back a page, or leaves a match. While waiting for an opponent the offline game goes on; on a hill, those in line watch the fight being fought
 (the players send its settled inputs through the server and each watcher runs the same fight from the same
 start a second behind; the waiting page turns it off, holding Back stops it). Each match starts from

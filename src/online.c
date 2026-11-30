@@ -48,7 +48,7 @@
  * sound and the unused billboard kinds' UVs as on the console, not from the stack (0.1.9). 7: the pause menu, Open World
  * and the running-attack warp fixed (made for 0.1.10, whose release shipped an older decompilation). 8: the decompilation
  * those are in, first shipped in 0.1.12. */
-#define SIM_REVISION    9
+#define SIM_REVISION    10
 #define PUNCH_MS        150
 #define RELAY_AFTER_MS  1500 /* no direct answer by then: through the server */
 #define SETUP_GIVE_UP_MS 20000
@@ -69,6 +69,7 @@
 #define GS_UPDATE_CHARACTER_SELECT 10
 #define GS_INIT_BATTLE_REPLAY     17
 #define GS_INIT_CONTINUE_SCREEN   27
+#define GS_INIT_COMBAT            1
 #define GS_UPDATE_COMBAT          2
 #define GS_UPDATE_CONTINUE_SCREEN 28 /* lasts: the init states last a field, which a check may not see */
 
@@ -154,6 +155,7 @@ static struct {
         int rules;
         int ended;         /* the match is over: run what is left, then stop */
         int replay;        /* from a file (OnlinePlayReplay), not the server's log */
+        int skipping;      /* a replay still running unseen through the character and arena select */
         uint32_t lastAskMs, lastNewMs;
     } W;
 
@@ -1498,6 +1500,18 @@ int OnlineWatchField(void)
             HostResetPacing();
             O.W.running = 1;
             O.W.next = 0;
+            O.W.skipping = 1;
+        }
+        if (O.W.skipping) {
+            /* the replay is of the whole match, from its character select: run that unseen, and show it from
+             * the first bout (the game state is the same either way, only unwatched) */
+            extern short gGameState;
+            while (O.W.next + WatchSamples() <= O.W.have && gGameState != GS_INIT_COMBAT &&
+                   gGameState != GS_UPDATE_COMBAT) {
+                RunWatchedField(1);
+            }
+            O.W.skipping = 0;
+            HostResetPacing();
         }
         if (O.W.next + WatchSamples() <= O.W.have) {
             RunWatchedField(0);
@@ -1640,7 +1654,7 @@ void OnlineDescribe(char *out, int size)
         if (O.serverless && O.role == 1) {
             snprintf(out, (size_t)size, "Connecting to the host...");
         } else {
-            char ping[48] = "", set[40] = "";
+            char ping[48] = "", set[40] = "", rules[96] = "";
             int length = SetLength();
             if (O.rttSamples > 0) {
                 snprintf(ping, sizeof(ping), ", %u ms (%s)", (unsigned)O.rttMs, O.direct ? "direct" : "through the server");
@@ -1654,7 +1668,17 @@ void OnlineDescribe(char *out, int size)
                     snprintf(set, sizeof(set), " Set: no end.");
                 }
             }
-            snprintf(out, (size_t)size, "Opponent found: %s%s.%s Connecting...", O.peerName, ping, set);
+            if (O.haveHello && O.mode != ONLINE_KOTH) {
+                /* a rule holds only if both have it on: say when the other's missing hides one (Open World...) */
+                int mine = HostOwnRules() & PC_RULE_ALL, both = mine & O.peerRules;
+                if (mine & ~both) {
+                    snprintf(rules, sizeof(rules), " Off, as %s hasn't got it on:%s%s%s.", O.peerName,
+                             (mine & ~both & PC_RULE_FIX_BUGS) ? " fix bugs" : "",
+                             (mine & ~both & PC_RULE_EXTRAS) ? " extras (Open World, hidden stage)" : "",
+                             (mine & ~both & PC_RULE_JP_BLOOD) ? " amber blood" : "");
+                }
+            }
+            snprintf(out, (size_t)size, "Opponent found: %s%s.%s%s Connecting...", O.peerName, ping, set, rules);
         }
         break;
     case ONLINE_PLAYING:
@@ -1667,15 +1691,15 @@ void OnlineBanner(char *out, int size)
 {
     out[0] = 0;
     if (O.W.running && O.W.replay) {
-        snprintf(out, (size_t)size, "Replay: %s vs %s   (hold Back: stop)", O.W.names[0], O.W.names[1]);
+        snprintf(out, (size_t)size, "Replay: %s vs %s   (hold Select: stop)", O.W.names[0], O.W.names[1]);
         return;
     }
     if (O.W.running) {
         if (O.queuePosition > 0) {
-            snprintf(out, (size_t)size, "Watching %s vs %s   You are %d of %d in line   (hold Back: stop watching)",
+            snprintf(out, (size_t)size, "Watching %s vs %s   You are %d of %d in line   (hold Select: stop watching)",
                      O.W.names[0], O.W.names[1], O.queuePosition, O.queueLength);
         } else {
-            snprintf(out, (size_t)size, "Watching %s vs %s   (hold Back: stop watching)", O.W.names[0], O.W.names[1]);
+            snprintf(out, (size_t)size, "Watching %s vs %s   (hold Select: stop watching)", O.W.names[0], O.W.names[1]);
         }
         return;
     }

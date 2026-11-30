@@ -2,7 +2,7 @@
  * debug font, which each renderer lays over the game.
  *
  * Pages: the main page, the options, the controls, online play, private matches, a code to type, and a page
- * for waiting (a queue, a room, an opponent connecting). Holding Back (Backspace, or a gamepad's back button) for two
+ * for waiting (a queue, a room, an opponent connecting). Holding Select (Backspace, or a gamepad's Select/Back button) for two
  * seconds goes to the previous page, leaves a queue, or, in an online match, leaves the match. */
 
 #include <stdio.h>
@@ -1247,13 +1247,13 @@ static void DrawMenu(void)
     if (row < sRowCounts[sPage]) {
         Text(left + panelW - 30, bottom - 4, 1, "v", 200, 190, 150);
     }
-    hint = sPage == PAGE_WAIT   ? "Hold Back (Backspace) for 2 seconds to leave"
+    hint = sPage == PAGE_WAIT   ? "Hold Select (Backspace) for 2 seconds to leave"
            : sPage == PAGE_CODE ? "Type letters, or up/down and right   Enter: join"
            : sCaptureSince      ? (sCol < INPUT_PAD_SLOTS ? "Press a gamepad button or push a stick   Esc: cancel   Del: clear"
                                                           : "Press a key or click a mouse button   Esc: cancel   Del: clear")
            : sPage == PAGE_CONTROLS && sRow >= CTL_BIND && sRow < CTL_BACK
-               ? "Enter/A: bind   Del/Y: clear   Arrows: choose   Hold Back: go back"
-               : "Arrows: choose   Enter: select   Hold Back: go back";
+               ? "Enter/A: bind   Del/Y: clear   Arrows: choose   Hold Select: go back"
+               : "Arrows: choose   Enter: select   Hold Select: go back";
     Text(left + 20, top + panelH - 22, 1, hint, 150, 140, 125);
 }
 

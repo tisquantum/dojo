@@ -154,6 +154,8 @@ typedef struct PrimState {
 #pragma clang section bss = ".bss$render" data = ".data$render"
 static const GpuRenderer *sRenderer;
 unsigned g_gpuDrawCount;
+unsigned g_gpuRestoreCount;
+unsigned g_gpuFramesDrawn;
 #pragma clang section bss = ".bss$sim" data = ".data$sim"
 
 void GpuSetRenderer(const GpuRenderer *renderer)
@@ -163,6 +165,7 @@ void GpuSetRenderer(const GpuRenderer *renderer)
 
 void GpuVramRestored(void)
 {
+    g_gpuRestoreCount++;
     if (sRenderer) {
         sRenderer->vramWritten(0, 0, VRAM_WIDTH, VRAM_HEIGHT);
     }

@@ -179,6 +179,7 @@ void DrawOTag(u_long *p)
         p = (u_long *)(uintptr_t)(next < PSX_RAM_SIZE ? (PSX_RAM_BASE | next) : next);
     }
     GtePreciseNewFrame(); /* the frame's packets are drawn: its projections are done with */
+    g_gpuFramesDrawn++;
     DrawDone();
 }
 

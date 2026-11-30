@@ -338,7 +338,21 @@ static int PresentDue(int overlayChanged)
     static unsigned shownDraws;
     static GpuDisplay shownDisplay;
     static Uint64 nextNs;
+    static unsigned seenRestores, framesAtRestore;
+    static Uint64 restoredNs;
     Uint64 now = SDL_GetTicksNS(), interval;
+    /* A saved state's video memory holds no picture (the renderer draws into surfaces of its own), so after a
+     * rollback the frame buffers are the black they were cleared to: keep showing the last picture until the
+     * game finishes a picture, as it does in a field or two. (In a match it draws every tick, but not on the
+     * character select, which draws every other field.) */
+    if (g_gpuRestoreCount != seenRestores) {
+        seenRestores = g_gpuRestoreCount;
+        framesAtRestore = g_gpuFramesDrawn;
+        restoredNs = now;
+    }
+    if (g_gpuFramesDrawn == framesAtRestore && now - restoredNs < 100000000ull) {
+        return 0;
+    }
     if (!sPresentForced && !overlayChanged && g_gpuDrawCount == shownDraws &&
         memcmp(&g_gpuDisplay, &shownDisplay, sizeof(shownDisplay)) == 0) {
         return 0;

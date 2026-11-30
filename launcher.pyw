@@ -26,7 +26,7 @@ import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-DOJO_VERSION = "0.1.14"
+DOJO_VERSION = "0.1.15"
 
 # The folder of Dojo.exe in a release, of this file in a checkout.
 PORT_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -38,7 +38,7 @@ DECOMP_DIR = os.path.join(PORT_DIR, "decomp")
 
 # The decompilation, with Dojo's changes, this version is built from: a branch of a fork of the decompilation,
 # fetched at this exact commit.
-DECOMP_COMMIT = "c3d0315b1a79cd06211ed2fe84f0d910ed12d334"
+DECOMP_COMMIT = "41a06147fcf141ac3970bc4c0e68ce14848b23eb"
 DECOMP_URL = "https://github.com/tisquantum/bushido/archive/%s.zip" % DECOMP_COMMIT
 DECOMP_STAMP = ".dojo-decomp"
 BUILD_DIR = os.path.join(PORT_DIR, "build")
@@ -1610,7 +1610,7 @@ class Launcher:
         ttk.Label(foot, text="Click a cell, then press the key, mouse button or gamepad button for it. Right-click "
                   "clears it.", style="Sub.TLabel", wraplength=480).pack(side="left", padx=(12, 0))
         ttk.Label(tab, text="Also in the game: F1, Controls. In the game, F1 or Esc (or the gamepad's combination "
-                  "above) opens the menu; holding Backspace (or the gamepad's back button) for 2 seconds goes back; "
+                  "above) opens the menu; holding Select (Backspace, or the gamepad's Select / Back button) for 2 seconds goes back; "
                   "F11 switches full screen.",
                   style="Sub.TLabel", wraplength=640).grid(row=5, column=0, sticky="w", pady=(12, 0))
 
