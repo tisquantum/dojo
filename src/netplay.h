@@ -40,6 +40,8 @@ uint32_t NetplaySilentMs(void);
 /* The game state and bout winner (gMatchWinnerSide: -1, or the winning side) after the newest field both
  * machines have every input for; returns 0 before there is one. */
 int NetplaySettled(int *gameState, int *winnerSide);
+/* The hill match's report (pc_hill.h) after the newest settled field, as NetplaySettled. */
+int NetplaySettledHill(uint32_t report[3]);
 /* A packet of the rollback protocol's own, so the transport can tell them from its other traffic. */
 int NetplayIsSessionPacket(const void *data, int size);
 /* Memory cards are absent in an online session, and while online play prepares the state it starts from. */

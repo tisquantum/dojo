@@ -27,6 +27,7 @@
 #include "context.h"
 #include "host.h"
 #include "pc_substep.h"
+#include "pc_hill.h"
 #include "netplay.h"
 #include "savestate.h"
 #include "spu.h"
@@ -76,6 +77,7 @@ static struct {
     int (*receive)(void *buffer, int capacity);
     uint32_t lastHeardMs;    /* when the other machine's last packet came */
     uint32_t info[RING];     /* each field's game state and bout winner after it ran (NetplaySettled) */
+    uint32_t hill[RING][3];  /* and a hill match's report (pc_hill.h, NetplaySettledHill) */
     int local;               /* this machine's controller port: 0 hosting, 1 joining */
     int delay;
     int samples;             /* controller samples a field (NetplaySamplesPerField) */
@@ -234,6 +236,16 @@ int NetplaySettled(int *gameState, int *winnerSide)
     info = N.info[(settled - 1) % RING];
     *gameState = (int)(int16_t)(info & 0xFFFF);
     *winnerSide = (int)(int16_t)(info >> 16);
+    return 1;
+}
+
+int NetplaySettledHill(uint32_t report[3])
+{
+    uint32_t settled = N.remoteKnown < N.field ? N.remoteKnown : N.field;
+    if (!N.active || settled == 0 || N.stateField[(settled - 1) % RING] != settled - 1) {
+        return 0;
+    }
+    memcpy(report, N.hill[(settled - 1) % RING], sizeof(N.hill[0]));
     return 1;
 }
 
@@ -436,6 +448,9 @@ static void RunGameField(uint32_t field, int again)
         extern short gGameState;
         extern short gMatchWinnerSide;
         N.info[field % RING] = (uint16_t)gGameState | (uint32_t)(uint16_t)gMatchWinnerSide << 16;
+        if (g_pcHill.on) {
+            PcHillReport(N.hill[field % RING]);
+        }
     }
     samples = SpuTakeFieldAudio(&frames);
     if (!again && frames) {

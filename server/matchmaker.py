@@ -7,6 +7,11 @@ them won't allow that. The games themselves run the match (rollback netplay, por
 Messages are text, "BBMM <WORD> args..." (player <-> server); relayed packets are "BBRL" + a little-endian
 32-bit match id + the packet, forwarded to the match's other player unchanged.
 
+King of the Hill's king fights on as they ended their last match: the players report the winner's fighter
+(character, weapon and wounds, a word the game packs; port/sdk/include/pc_hill.h) with the result, the server
+keeps it while that king holds the hill, and gives it to the next match's players and watchers. A player the
+select screen waits on for thirty seconds is taken off the hill (AFK), and the next in line takes the place.
+
 King of the Hill can be watched: the players of a hill's match send its inputs as both have settled them
 ("BBSP" packets: match id, first field, count, the simulation's ticks per frame, the total so far, then each
 field's two controllers as a 32-bit word), the server keeps the match's log, and the players waiting in line
@@ -20,13 +25,17 @@ Player -> server                          Server -> player
   CREATE                                    ROOM <code>
   JOIN <code>                               ERROR <text>
   KOTH <code or ->                          HILL <code or -> <position> <queue length> <streak> <king>
-  RESULT <match id> <winning side>          MATCH <match id> <side> <peer ip> <peer port> <peer name>
-  LEAVE                                     PEERLEFT <match id>
-  BYE                                       SPECTATE <match id> <king> <challenger>
+  RESULT <match id> <winning side> [<kept>] MATCH <match id> <side> <peer ip> <peer port> <peer name> [<kept>]
+  AFK <match id> <sides>                    PEERLEFT <match id>
+  LEAVE                                     SPECTATE <match id> <king> <challenger> [<kept>]
+  BYE
   DECLINE <match id> <ms>                   DECLINED <match id> <ms>   (quick play: too far apart; both
                                             are queued again, and not paired with each other for a while)
   WATCH <match id> <field>                  SPECEND <match id> <fields>
   (BBSP packets)                            SPACK <match id> <fields>, (BBSP packets)
+
+<kept> is the king's fighter in hexadecimal (0: the king chooses), sent only in hill matches; <sides> are the
+AFK players' sides as bits (1 the king, 2 the challenger).
 
 On fly.io the UDP socket must be bound to the fly-global-services address (and the app needs a dedicated
 IPv4 address); elsewhere it listens on every address. PORT (default 7777) sets the port. """
@@ -64,6 +73,7 @@ class Match:
         self.mode = mode        # 'quick', 'room', 'hill'
         self.hill = hill
         self.log = []           # settled inputs, a 32-bit word a field (King of the Hill, for watching)
+        self.kept = 0           # King of the Hill: the king's fighter it began with
         self.ticks = 1
         self.ended = None       # when it ended, for keeping its log a while
 
@@ -74,7 +84,12 @@ class Hill:
         self.queue = []         # clients waiting, first in line first
         self.king = None
         self.streak = 0
+        self.kept = 0           # the king's fighter as their last match left it, or 0
         self.match = None
+
+    def crown(self, client):
+        """A new king (or none): one who chooses their fighter, with no wins yet."""
+        self.king, self.streak, self.kept = client, 0, 0
 
 
 class Matchmaker(asyncio.DatagramProtocol):
@@ -180,7 +195,8 @@ class Matchmaker(asyncio.DatagramProtocol):
         if match is None:
             return
         for client in clients:
-            self.send(client, 'SPECTATE %d %s %s' % (match.id, match.players[0].name, match.players[1].name))
+            self.send(client, 'SPECTATE %d %s %s %x' % (match.id, match.players[0].name, match.players[1].name,
+                                                       match.kept))
 
     # -- commands ------------------------------------------------------------------------------------------
 
@@ -300,25 +316,55 @@ class Matchmaker(asyncio.DatagramProtocol):
             return
         if match.id != match_id or side not in (0, 1):
             return
-        self.end_match(match, match.players[side])
+        try:
+            kept = int(args[2], 16) & 0xFFFFFFFF if len(args) > 2 else None
+        except ValueError:
+            kept = None
+        self.end_match(match, match.players[side], kept)
+
+    def cmd_afk(self, client, args):
+        """A hill match's select screen gave up on a player (or both): they leave the hill, the other stays on
+        (a king keeps the hill and fighter, without a win; a challenger takes the hill), and the next in line
+        comes in."""
+        match = client.match
+        try:
+            match_id, sides = int(args[0]), int(args[1])
+        except (IndexError, ValueError):
+            return
+        if match is None or match.id != match_id or match.hill is None or not 0 < sides < 4:
+            return
+        hill = match.hill
+        gone = [p for side, p in enumerate(match.players) if sides >> side & 1]
+        stays = [p for p in match.players if p not in gone]
+        print('match %d: %s took too long to choose' % (match.id, ' and '.join(p.name for p in gone)), flush=True)
+        for player in gone:
+            player.where = None   # off the hill: not queued again, and no longer king
+        self.end_match(match, stays[0] if stays else None, counted=False)
+        if hill.code and not hill.queue and hill.king is None and hill.match is None:
+            self.hills.pop(hill.code, None)
 
     # -- matches -------------------------------------------------------------------------------------------
 
     def start_match(self, players, mode, hill=None):
         self.next_id = (self.next_id + 1) & 0x7FFFFFFF or 1
         match = Match(self.next_id, players, mode, hill)
+        match.kept = hill.kept if hill else 0
         self.matches[match.id] = match
         for side, player in enumerate(players):
             other = players[1 - side]
             player.match = match
-            self.send(player, 'MATCH %d %d %s %d %s' % (match.id, side, other.addr[0], other.addr[1], other.name))
+            kept = ' %x' % match.kept if hill else ''
+            self.send(player, 'MATCH %d %d %s %d %s%s' % (match.id, side, other.addr[0], other.addr[1], other.name,
+                                                         kept))
         if hill:
             hill.match = match
             self.announce_spectate(hill, hill.queue)
         print('match %d (%s): %s vs %s' % (match.id, mode, players[0].name, players[1].name), flush=True)
 
-    def end_match(self, match, winner):
-        """A match is over: `winner` won it (or None). King of the Hill moves on."""
+    def end_match(self, match, winner, kept=None, counted=True):
+        """A match is over: `winner` won it (or None). King of the Hill moves on: the winner is king, with `kept`
+        their fighter as the match left it (None: not reported, so a king keeps theirs and a new one chooses),
+        and the streak grows if the win is `counted`."""
         if self.matches.pop(match.id, None) is None:
             return
         for player in match.players:
@@ -333,13 +379,17 @@ class Matchmaker(asyncio.DatagramProtocol):
             self.send(client, 'SPECEND %d %d' % (match.id, len(match.log)))
         loser = next((p for p in match.players if p is not winner), None) if winner else None
         if winner is not None and winner.addr in self.clients:
-            hill.streak = hill.streak + 1 if hill.king is winner else 1
-            hill.king = winner
+            if hill.king is not winner:
+                hill.crown(winner)
+            if kept is not None:
+                hill.kept = kept
+            if counted:
+                hill.streak += 1
             winner.where = ('hill', hill.code)
         if loser is not None and loser.addr in self.clients and loser.where == ('hill', hill.code):
             hill.queue.append(loser)   # winner stays on; the loser waits again at the back of the line
         if hill.king is not None and hill.king not in (winner,) and hill.king.where != ('hill', hill.code):
-            hill.king, hill.streak = None, 0
+            hill.crown(None)
         self.schedule_hill(hill)
         self.announce_hill(hill)
 
@@ -347,8 +397,7 @@ class Matchmaker(asyncio.DatagramProtocol):
         if hill.match is not None:
             return
         if hill.king is None and len(hill.queue) >= 2:
-            hill.king = hill.queue.pop(0)
-            hill.streak = 0
+            hill.crown(hill.queue.pop(0))
         if hill.king is not None and hill.queue:
             challenger = hill.queue.pop(0)
             self.start_match([hill.king, challenger], 'hill', hill)
@@ -381,7 +430,7 @@ class Matchmaker(asyncio.DatagramProtocol):
                 if client in hill.queue:
                     hill.queue.remove(client)
                 if hill.king is client:
-                    hill.king, hill.streak = None, 0
+                    hill.crown(None)
                 self.schedule_hill(hill)
                 self.announce_hill(hill)
                 if hill.code and not hill.queue and hill.king is None and hill.match is None:

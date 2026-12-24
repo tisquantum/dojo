@@ -163,6 +163,10 @@ set(LIB_SOURCES
     ${REPO_ROOT}/src/lib/gte/cstbl.c ${REPO_ROOT}/src/lib/gte/geo_00.c ${REPO_ROOT}/src/lib/gte/geo_01.c
     ${REPO_ROOT}/src/lib/gte/ratan.c ${REPO_ROOT}/src/lib/gte/sincos.c
     ${REPO_ROOT}/src/lib/gpu/prim.c ${REPO_ROOT}/src/lib/gpu/ext.c)
+# SQRT, the table LIBGTE's square roots read: C in the decompilation since its upstream 52aadc9, assembly before.
+if(EXISTS ${REPO_ROOT}/src/lib/gte/sqrtbl.c)
+    list(APPEND LIB_SOURCES ${REPO_ROOT}/src/lib/gte/sqrtbl.c)
+endif()
 # LIBSPU and LIBSND whole: they drive the port's emulated sound processor through its registers.
 file(GLOB SOUND_LIB_SOURCES ${REPO_ROOT}/src/lib/spu/*.c ${REPO_ROOT}/src/lib/snd/*.c ${REPO_ROOT}/src/lib/snd/vm/*.c)
 list(APPEND LIB_SOURCES ${SOUND_LIB_SOURCES})

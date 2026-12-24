@@ -17,6 +17,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,7 @@
 #include "settings.h"
 #include "host.h"
 #include "pc_rules.h"
+#include "pc_hill.h"
 #include "context.h"
 #include "kernel_port.h"
 #include "cdrom.h"
@@ -47,8 +49,8 @@
  * every tick, not each field (0.1.6). 5: the opening and story scenes at the rate set (0.1.8). 6: a cut prop's delayed
  * sound and the unused billboard kinds' UVs as on the console, not from the stack (0.1.9). 7: the pause menu, Open World
  * and the running-attack warp fixed (made for 0.1.10, whose release shipped an older decompilation). 8: the decompilation
- * those are in, first shipped in 0.1.12. */
-#define SIM_REVISION    10
+ * those are in, first shipped in 0.1.12. 11: King of the Hill's own rules (pc_hill.h). */
+#define SIM_REVISION    11
 #define PUNCH_MS        150
 #define RELAY_AFTER_MS  1500 /* no direct answer by then: through the server */
 #define SETUP_GIVE_UP_MS 20000
@@ -113,6 +115,9 @@ static struct {
     uint64_t peerHash;
     int ticks, delay;
     int rules;             /* the match's rules: those both players have on */
+    uint32_t hillKept;     /* a hill match: the king's fighter as the server kept it (pc_hill.h), or 0 */
+    int afkSent;           /* a hill match: the select screen gave up on a player and the server was told */
+    uint32_t hillReport;   /* a hill match: the bout's winner as the bout ended (pc_hill.h), for the server */
     int winnerSide;        /* the bout's winner seen settled, or -1 */
     int firstTo, peerFirstTo; /* the set: a side with this many bouts wins it (the larger of the two asked); 0: none */
     int wins[2];           /* bouts won this match, by side */
@@ -153,6 +158,8 @@ static struct {
         uint32_t next;     /* the next field to run */
         int ticks;
         int rules;
+        int hill;          /* a hill's match (pc_hill.h), and its king's kept fighter */
+        uint32_t hillKept;
         int ended;         /* the match is over: run what is left, then stop */
         int replay;        /* from a file (OnlinePlayReplay), not the server's log */
         int skipping;      /* a replay still running unseen through the character and arena select */
@@ -318,6 +325,22 @@ static void PutOfflineAside(void)
     }
 }
 
+/* A kept fighter the game can take: a playable character (not Katze, whom VS mode's hill doesn't offer) and one
+ * of the eight weapons. Anything else, the king chooses. */
+static uint32_t UsableKept(uint32_t kept)
+{
+    return (kept & PC_HILL_VALID) && PC_HILL_CHAR(kept) < 6 && PC_HILL_WEAPON(kept) < 8 ? kept : 0;
+}
+
+/* The game a match, a watched match or a replay runs: its rate, its rules, and King of the Hill's. */
+static void SetMatchGame(int ticks, int rules, int hill, uint32_t kept)
+{
+    g_pcTicksPerFrame = ticks;
+    g_pcRules = rules;
+    g_pcHill.on = hill;
+    g_pcHill.kept = hill ? (int)UsableKept(kept) : 0;
+}
+
 static void BringOfflineBack(void)
 {
     if (O.offlineSaved) {
@@ -325,8 +348,7 @@ static void BringOfflineBack(void)
         O.offlineSaved = 0;
     }
     HostSetSimulationMargin(HostOwnMargin());
-    g_pcTicksPerFrame = HostOwnTicksPerFrame();
-    g_pcRules = HostOwnRules();
+    SetMatchGame(HostOwnTicksPerFrame(), HostOwnRules(), 0, 0);
     NetplaySetCardsOff(0);
     HostResetPacing();
 }
@@ -355,8 +377,7 @@ static void StartPreparing(void)
     HostSetSimulationMargin(ONLINE_MARGIN);
     /* The console's rate: the way to the character select passes the opening, which runs at the rate set, and
      * every machine must reach the same state whatever its own (BringOfflineBack puts its own back). */
-    g_pcTicksPerFrame = 1;
-    g_pcRules = 0; /* and the console's game, whatever this machine's rules */
+    SetMatchGame(1, 0, 0, 0); /* and the console's game, whatever this machine's rules */
     NetplaySetCardsOff(1);
     O.preparing = 1;
     O.phase = 0;
@@ -661,6 +682,7 @@ void OnlineKingOfTheHill(const char *code)
 }
 
 static void StopWatching(void);
+static int HillGaveUp(void);
 static void TakeLog(const SpectateHeader *h, int size);
 
 /* The settled inputs not yet recorded, for the match's replay. */
@@ -688,12 +710,15 @@ static void RecordSettled(void)
 #pragma pack(push, 1)
 typedef struct ReplayHeader {
     char magic[4];         /* "DJRP" */
-    uint32_t version;      /* 2 (1, before the rules, can't be played: its simulation's revision is older) */
+    uint32_t version;      /* 3; 2 has no hill fields (1, before the rules, can't be played: its simulation's
+                            * revision is older) */
     uint64_t startHash;
     uint32_t ticks, samples, fields;
     char names[2][24];     /* the players on the left and right pads */
     uint32_t rules;        /* the match's (pc_rules.h) */
+    uint32_t hill, hillKept; /* version 3 on: a hill's match, and its king's kept fighter (pc_hill.h) */
 } ReplayHeader;
+#define REPLAY_V2_SIZE offsetof(ReplayHeader, hill)
 #pragma pack(pop)
 
 static void SafeName(char *out, size_t size, const char *name)
@@ -715,14 +740,16 @@ static void SaveReplay(void)
     SDL_DateTime t;
     FILE *f;
     RecordSettled();
-    if (O.recordFields < 300) {
-        return; /* under five seconds: no fight in it */
+    if (O.recordFields < 300 || O.afkSent) {
+        return; /* under five seconds, or a select screen given up on: no fight in it */
     }
     memset(&h, 0, sizeof(h));
     memcpy(h.magic, "DJRP", 4);
-    h.version = 2;
+    h.version = 3;
     h.startHash = O.startHash;
     h.rules = (uint32_t)O.rules;
+    h.hill = (uint32_t)g_pcHill.on;
+    h.hillKept = (uint32_t)g_pcHill.kept;
     h.ticks = (uint32_t)O.ticks;
     h.samples = (uint32_t)NetplaySamplesPerField(O.ticks);
     h.fields = O.recordFields;
@@ -834,6 +861,7 @@ static void BeginSetupAddress(uint32_t matchId, int role, const struct sockaddr_
     O.lastPunchMs = 0;
     O.winnerSide = -1;
     O.resultSent = 0;
+    O.hillKept = 0;
     O.queueRead = O.queueWrite = 0;
     O.state = ONLINE_SETUP;
 }
@@ -894,27 +922,31 @@ static void ServerLine(char *line)
             }
         }
     } else if (strcmp(word, "MATCH") == 0) {
-        /* MATCH id role ip port name */
-        unsigned long id;
+        /* MATCH id role ip port name [kept]: a hill's king's kept fighter (pc_hill.h) last */
+        unsigned long id, kept = 0;
         int role, port;
         char ip[64], name[40];
-        if (sscanf(line, "%lu %d %63s %d %39s", &id, &role, ip, &port, name) == 5 && (uint32_t)id != O.matchId) {
-            if (O.state == ONLINE_PLAYING) {
+        if (sscanf(line, "%lu %d %63s %d %39s %lx", &id, &role, ip, &port, name, &kept) >= 5 &&
+            (uint32_t)id != O.matchId) {
+            if (O.state == ONLINE_PLAYING && !(O.mode == ONLINE_KOTH && HillGaveUp())) {
                 /* King of the Hill: the other player's result ended the match first; the next is ready. */
                 int won = O.winnerSide == O.role;
                 EndMatch(O.winnerSide < 0 ? NULL
                          : won ? "You won! You stay on the hill." : "You lost. Back in line for another go.");
             }
             BeginSetup((uint32_t)id, role, ip, port, name);
+            O.hillKept = O.mode == ONLINE_KOTH ? (uint32_t)kept : 0;
         }
     } else if (strcmp(word, "SPECTATE") == 0) {
-        unsigned long id;
+        unsigned long id, kept = 0;
         char king[40], challenger[40];
-        if (sscanf(line, "%lu %39s %39s", &id, king, challenger) == 3 && O.mode == ONLINE_KOTH &&
+        if (sscanf(line, "%lu %39s %39s %lx", &id, king, challenger, &kept) >= 3 && O.mode == ONLINE_KOTH &&
             O.state == ONLINE_WAITING && (uint32_t)id != O.W.matchId) {
             StopWatching();
             O.W.on = 1;
             O.W.matchId = (uint32_t)id;
+            O.W.hill = 1;
+            O.W.hillKept = (uint32_t)kept;
             snprintf(O.W.names[0], sizeof(O.W.names[0]), "%s", king);
             snprintf(O.W.names[1], sizeof(O.W.names[1]), "%s", challenger);
             O.W.lastNewMs = NowMs();
@@ -1104,14 +1136,16 @@ static void StartMatch(void)
     PutOfflineAside();
     SaveStateLoad(O.start);
     HostSetSimulationMargin(ONLINE_MARGIN);
-    g_pcTicksPerFrame = O.ticks;
-    g_pcRules = O.rules;
+    SetMatchGame(O.ticks, O.rules, O.mode == ONLINE_KOTH, O.hillKept);
+    O.afkSent = 0;
+    O.hillReport = 0;
     HostResetPacing();
     NetplayBegin(&transport, O.role, O.delay);
     O.state = ONLINE_PLAYING;
     O.matchStartMs = NowMs();
-    fprintf(stderr, "online: match %lu against %s, %s, %d ticks a frame, rules %d\n", (unsigned long)O.matchId,
-            O.peerName, O.direct ? "direct" : "relayed", O.ticks, O.rules);
+    fprintf(stderr, "online: match %lu against %s, %s, %d ticks a frame, rules %d, hill %d kept %08lx\n",
+            (unsigned long)O.matchId, O.peerName, O.direct ? "direct" : "relayed", O.ticks, O.rules, g_pcHill.on,
+            (unsigned long)g_pcHill.kept);
 }
 
 /* The input delay to ask for: the setting, or on Auto the least that leaves rollback a field or two to
@@ -1268,6 +1302,30 @@ static void PushLog(void)
            sizeof(O.server));
 }
 
+/* King of the Hill: the select screen waited too long on a player (pc_hill.h), seen the same by both machines from
+ * the settled game. The server takes that player off the hill and the next in line takes their place; a player
+ * who went away leaves, the other waits for the next match. Returns 1 when the match is over. */
+static int HillGaveUp(void)
+{
+    uint32_t report[3];
+    int mine;
+    if (O.afkSent || !NetplaySettledHill(report) || !(report[0] & (PC_HILL_AFK(0) | PC_HILL_AFK(1)))) {
+        return 0;
+    }
+    O.afkSent = 1;
+    mine = (report[0] & PC_HILL_AFK(O.role)) != 0;
+    SendServer("AFK %lu %u", (unsigned long)O.matchId, (unsigned)(report[0] & (PC_HILL_AFK(0) | PC_HILL_AFK(1))));
+    if (mine) {
+        SendServer("LEAVE"); /* (a server without AFK takes it as leaving, the same in the end) */
+        EndMatch("You took more than 30 seconds to choose, so your place on the hill went to the next in line.");
+        O.state = ONLINE_IDLE;
+    } else {
+        EndMatch("Your opponent took more than 30 seconds to choose: the next in line takes their place.");
+        O.state = ONLINE_WAITING;
+    }
+    return 1;
+}
+
 static void UpdateMatch(void)
 {
     int gameState, winner;
@@ -1284,7 +1342,14 @@ static void UpdateMatch(void)
     if (!NetplaySettled(&gameState, &winner)) {
         return;
     }
+    if (O.mode == ONLINE_KOTH && HillGaveUp()) {
+        return;
+    }
     if (winner >= 0 && gameState >= GS_INIT_BATTLE_REPLAY) {
+        uint32_t report[3];
+        if (O.mode == ONLINE_KOTH && !O.hillReport && winner < 2 && NetplaySettledHill(report)) {
+            O.hillReport = report[1 + winner]; /* as the bout ended: the king the server keeps */
+        }
         O.winnerSide = winner;
         if (!O.boutCounted && winner < 2) {
             O.wins[winner]++; /* from the settled game: both machines count the same */
@@ -1312,7 +1377,9 @@ static void UpdateMatch(void)
     if (O.mode == ONLINE_KOTH && O.winnerSide >= 0 &&
         (gameState == GS_INIT_CONTINUE_SCREEN || gameState == GS_INIT_MAIN_MENU)) {
         int won = O.winnerSide == O.role;
-        SendServer("RESULT %lu %d", (unsigned long)O.matchId, O.winnerSide);
+        SendServer("RESULT %lu %d %lx", (unsigned long)O.matchId, O.winnerSide, (unsigned long)O.hillReport);
+        fprintf(stderr, "online: hill match %lu won by side %d, its fighter %08lx\n", (unsigned long)O.matchId,
+                O.winnerSide, (unsigned long)O.hillReport);
         EndMatch(won ? "You won! You stay on the hill." : "You lost. Back in line for another go.");
         O.state = ONLINE_WAITING;
     }
@@ -1392,7 +1459,8 @@ static void StopWatching(void)
     if (O.W.running) {
         BringOfflineBack();
     }
-    O.W.on = O.W.running = O.W.ended = O.W.replay = 0;
+    O.W.on = O.W.running = O.W.ended = O.W.replay = O.W.hill = 0;
+    O.W.hillKept = 0;
     O.W.matchId = 0;
     O.W.have = O.W.total = O.W.next = 0;
 }
@@ -1495,8 +1563,7 @@ int OnlineWatchField(void)
             SaveStateLoad(O.start);
             HostSetSimulationMargin(ONLINE_MARGIN);
             NetplaySetCardsOff(1);
-            g_pcTicksPerFrame = O.W.ticks;
-            g_pcRules = O.W.rules;
+            SetMatchGame(O.W.ticks, O.W.rules, O.W.hill, O.W.hillKept);
             HostResetPacing();
             O.W.running = 1;
             O.W.next = 0;
@@ -1535,8 +1602,7 @@ int OnlineWatchField(void)
         SaveStateLoad(O.start);
         HostSetSimulationMargin(ONLINE_MARGIN);
         NetplaySetCardsOff(1);
-        g_pcTicksPerFrame = O.W.ticks;
-        g_pcRules = O.W.rules;
+        SetMatchGame(O.W.ticks, O.W.rules, O.W.hill, O.W.hillKept);
         HostResetPacing();
         O.W.running = 1;
         O.W.next = 0;
@@ -1594,7 +1660,9 @@ int OnlinePlayReplay(const char *file)
         Message("That replay can't be opened.");
         return 0;
     }
-    if (fread(&h, sizeof(h), 1, f) != 1 || memcmp(h.magic, "DJRP", 4) != 0 || h.version != 2 || !h.samples ||
+    memset(&h, 0, sizeof(h));
+    if (fread(&h, REPLAY_V2_SIZE, 1, f) != 1 || memcmp(h.magic, "DJRP", 4) != 0 || h.version < 2 || h.version > 3 ||
+        (h.version == 3 && fread(&h.hill, sizeof(h) - REPLAY_V2_SIZE, 1, f) != 1) || !h.samples ||
         h.samples > NETPLAY_MAX_SAMPLES || h.fields > 60 * 60 * 60) {
         fclose(f);
         Message("That isn't a replay this version can read.");
@@ -1608,6 +1676,8 @@ int OnlinePlayReplay(const char *file)
     fclose(f);
     O.W.ticks = (int)h.ticks;
     O.W.rules = (int)(h.rules & PC_RULE_ALL);
+    O.W.hill = h.hill != 0;
+    O.W.hillKept = h.hillKept;
     O.W.ended = O.W.on = O.W.replay = 1;
     snprintf(O.W.names[0], sizeof(O.W.names[0]), "%.23s", h.names[0]);
     snprintf(O.W.names[1], sizeof(O.W.names[1]), "%.23s", h.names[1]);

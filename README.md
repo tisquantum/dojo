@@ -210,7 +210,9 @@ Press **F1** in the game and choose **Play online**:
   server: **Host directly** (the host forwards UDP port 7778 on their router to play over the internet) and the
   friend uses **Join directly by address**.
 - **King of the Hill**: the winner stays on and challengers wait in line, watching the current fight. Public,
-  or private by code.
+  or private by code. The king fights on as their last fight left them, with the same character, weapon and
+  wounds; the challenger chooses the arena; and a player who takes more than 30 seconds over a choice loses
+  their place to the next in line.
 
 Matches use rollback netcode, and players with different refresh rates can play each other. The input delay
 follows the connection (0 on a LAN), and the controllers are read before every tick of the simulation, so at
@@ -266,7 +268,7 @@ exactly).
 
 Online: **Play online** in the menu (F1) offers quick play, private matches (one player creates a room and
 reads its six-letter code to the other), and King of the Hill (the winner stays on, the others wait in line;
-a hill can be public or private by code), through the matchmaking server in `port/server`. A private match
+a hill can be public or private by code; its own rules are in `sdk/include/pc_hill.h`), through the matchmaking server in `port/server`. A private match
 can also go player to player with no server: **Host directly** waits on UDP port 7778 (`p2p_port` in
 `dojo.ini`; forward it on the router to play over the internet) and shows this PC's addresses, and **Join
 directly by address** connects to one. The rest go through the server (its README says
@@ -288,7 +290,8 @@ select; F11 full screen (all rebindable in F1, Controls). Saves go to `saves/bu0
 
 For development: `port/check.sh` syntax-checks the game against the SDK headers; `port/undefined.sh`
 builds and lists what the link still lacks. Scripted runs use environment variables: `DOJO_PRESS`
-(`field:buttons,...`, `p2` for the second pad), `DOJO_SHOT_EVERY` (BMP screenshots), `DOJO_EXIT_FIELD`,
+(`field:buttons,...`, `p2` for the second pad; the field is the emulated one, so an online match's start from
+field 802, its starting state's), `DOJO_SHOT_EVERY` (BMP screenshots), `DOJO_EXIT_FIELD`,
 `DOJO_FAST` (no real-time pacing), `DOJO_ONLINE` (`quick`, `create`, `join:CODE`, `koth`,
 `koth:CODE`: online play from a script), `DOJO_SERVER`, `DOJO_NO_DIRECT` (always relay), `DOJO_MENU_AT` (open the options menu at a field and save its
 picture), `DOJO_APPLY_AT` (`field:scale=N,field:vsync=N,field:fps=N`, settings changed mid-run), `DOJO_HASH_EVERY` (log the simulation's hash), `DOJO_STATE_TEST=F,G`
