@@ -291,6 +291,7 @@ DEFAULTS = {
     "bosses_select": 0, "char_select_layout": "mode1", "other_costumes": 0, "more_arenas": 0, "faster_loading": 0,
     "custom_portraits": 0,
     "jukebox_enabled": 0, "jukebox_volume": 80, "jukebox_shuffle": 0,
+    "extras_enabled": 1,
 }
 
 
@@ -1368,9 +1369,10 @@ class Launcher:
         self.tabs = ttk.Notebook(root)
         self.build_game_tab()
         self.build_settings_tab()
-        self.build_jukebox_tab()
         self.build_build_tab()
         self.build_controls_tab()
+        self.build_jukebox_tab()
+        self.build_extras_tab()
 
         def _tab_wheel(event):
             # One wheel handler for the scrollable tabs, dispatched by the selected
@@ -1391,6 +1393,7 @@ class Launcher:
         self.tabs.bind_all("<MouseWheel>", _tab_wheel)
         self.shown_settings = self.settings()   # dojo.ini as the tabs show it
         self.ini_stamp = ini_stamp()
+        self.refresh_feature_tabs()
         root.bind("<FocusIn>", lambda e: self.reload_settings() if e.widget is root else None, add="+")
 
         bar = ttk.Frame(root, style="Ink.TFrame", padding=(20, 6, 20, 14))
@@ -1735,18 +1738,22 @@ class Launcher:
 
         check(11, 0, "Skip the titles: start at the main menu", "skip_titles")
 
-        section(12, 0, "Rules and mods (off is the original game)")
-        check(13, 0, "Fix the original game's bugs", "fix_original_bugs")
-        check(14, 0, "Extras: the hidden Stage 18 in VS, a two-player Continue screen", "extras")
-        check(15, 0, "Amber blood, as in the Japanese release", "japanese_blood")
-        check(16, 0, "Play as the bosses: Katze and five more in VS", "bosses_select")
-        combo(17, 0, "Select screen with the bosses", "char_select_layout",
-              ["Small icons for the bosses", "All twelve icons smaller"], ["mode1", "mode2"])
-        check(18, 0, "Other costumes: Square on the character select", "other_costumes")
-        check(19, 0, "More arenas: a second page in VS", "more_arenas")
-        check(20, 0, "Faster loading", "faster_loading")
-        check(21, 0, "Custom portraits, from an art pack", "custom_portraits")
-        ttk.Button(tab, text="Open art folder", command=self.open_art_folder).grid(row=22, column=0, sticky="w", pady=3)
+        section(12, 0, "Rules and mods")
+        ttk.Label(tab, text="Every switchable extra lives on the Extras tab (far right),\n"
+                            "with Enable all / Disable all presets. All off is the original game.").grid(
+            row=13, column=0, columnspan=2, sticky="w", pady=3)
+        # Extras + bug fixes also live on the Extras tab: one shared variable per
+        # setting, so both locations always show and flip the same value. The
+        # Settings copy is also how the master switch is reached while the
+        # Extras/Jukebox tabs are hidden.
+        self._shared_vars = {}
+        for row, label, key in ((14, "Fix the original game's bugs", "fix_original_bugs"),
+                                (15, "Extras", "extras_enabled")):
+            var = tk.BooleanVar(value=bool(values[key]))
+            ttk.Checkbutton(tab, text=label, variable=var, command=self.save_settings).grid(
+                row=row, column=0, columnspan=2, sticky="w", pady=3)
+            self.vars[key] = (lambda v=var: int(v.get()), lambda x, v=var: v.set(bool(x)))
+            self._shared_vars[key] = var
 
         section(0, 2, "Sound and controls")
         ttk.Label(tab, text="Volume").grid(row=1, column=2, sticky="w", padx=(0, 8))
@@ -1866,6 +1873,7 @@ class Launcher:
             self.ini_stamp = ini_stamp()
         except (OSError, ValueError):
             pass
+        self.refresh_feature_tabs()
 
     def reload_settings(self):
         """Shows dojo.ini as it is now, if something else (the game) changed it since the launcher last looked."""
@@ -1877,6 +1885,7 @@ class Launcher:
             setter(values[key])
         self.shown_settings = self.settings()
         self.ini_stamp = ini_stamp()
+        self.refresh_feature_tabs()
         self.controls = load_controls()
         self.refresh_pads()
         self.refresh_cells()
@@ -2526,6 +2535,96 @@ class Launcher:
             open_file(folder)
         except OSError as e:
             self._log_line("could not open the art folder: %s" % e)
+
+    def extras_set_all(self, on):
+        """Quick preset, not a stored master switch: flips every individual extra
+        setting at once. The individual keys remain the synced state (online: each
+        holds only when both players have it on; quick play is always vanilla)."""
+        for key in ("bosses_select", "other_costumes", "more_arenas", "faster_loading",
+                    "custom_portraits", "japanese_blood", "fix_original_bugs",
+                    "jukebox_enabled"):
+            entry = self.vars.get(key)
+            if entry is not None:
+                entry[1](on)
+        self.save_settings()
+
+    def refresh_feature_tabs(self):
+        """Extras master switch off: the Jukebox and Extras tabs are gone (as in the
+        vanilla launcher) until it is on again; the Settings tab keeps the switch."""
+        try:
+            on = bool(self.settings().get("extras_enabled", 1))
+        except Exception:
+            return
+        if not on:
+            try:
+                if str(self.tabs.select()) in (str(getattr(self, "jukebox_page", "")),
+                                                str(getattr(self, "extras_page", ""))):
+                    self.tabs.select(0)
+            except Exception:
+                pass
+        for page in (getattr(self, "jukebox_page", None), getattr(self, "extras_page", None)):
+            if page is not None:
+                try:
+                    self.tabs.tab(page, state="normal" if on else "hidden")
+                except Exception:
+                    pass
+
+    def build_extras_tab(self):
+        tab = ttk.Frame(self.tabs, style="Ink.TFrame", padding=14)
+        self.tabs.add(tab, text="  Extras  ", padding=(60, 7, 18, 7))
+        self.extras_page = tab
+        values = load_ini()
+        ttk.Label(tab, text="Every switchable extra in one place. All off is the original game.\n"
+                            "Online, each holds only when both players have it on; quick play is always vanilla.",
+                  style="Ink.TLabel", wraplength=650).pack(anchor="w", pady=(0, 8))
+        def check(label, key):
+            # Settings-tab twins share one variable (see build_settings_tab), so
+            # both locations always show and flip the same setting.
+            var = getattr(self, "_shared_vars", {}).get(key)
+            if var is None:
+                var = tk.BooleanVar(value=bool(values[key]))
+                self.vars[key] = (lambda v=var: int(v.get()), lambda x, v=var: v.set(bool(x)))
+            ttk.Checkbutton(tab, text=label, variable=var, command=self.save_settings).pack(anchor="w", pady=2)
+
+        # Master switch first (below the description): off disables every extra here
+        # at once (bug fixes excepted) and hides this tab and the Jukebox tab. The
+        # individual settings keep their values underneath.
+        check("Extras", "extras_enabled")
+        # Then the quick presets, bug fixes (an upstream rule, a little apart from
+        # the mods), then the other extras, custom portraits last with its art
+        # folder under it.
+        bar = ttk.Frame(tab, style="Ink.TFrame")
+        bar.pack(fill="x", pady=(0, 8))
+        ttk.Button(bar, text="Enable all extras", command=lambda: self.extras_set_all(True)).pack(side="left")
+        ttk.Button(bar, text="Disable all extras", command=lambda: self.extras_set_all(False)).pack(
+            side="left", padx=6)
+
+        check("Fix the original game's bugs", "fix_original_bugs")
+        check("Play as the bosses: Katze and five more in VS", "bosses_select")
+        layout_names = ["Small icons for the bosses", "All twelve icons smaller"]
+        layout_choices = ["mode1", "mode2"]
+        layout_var = tk.StringVar()
+        layout_current = values["char_select_layout"]
+        layout_var.set(layout_names[layout_choices.index(layout_current)]
+                       if layout_current in layout_choices else layout_names[0])
+        layout_row = ttk.Frame(tab, style="Ink.TFrame")
+        layout_row.pack(anchor="w", pady=2)
+        ttk.Label(layout_row, text="Select screen with the bosses", style="Ink.TLabel").pack(side="left", padx=(0, 8))
+        layout_box = ttk.Combobox(layout_row, textvariable=layout_var, values=layout_names,
+                                   state="readonly", width=30)
+        layout_box.pack(side="left")
+        layout_box.bind("<<ComboboxSelected>>", lambda _: self.save_settings())
+        self.vars["char_select_layout"] = (
+            lambda v=layout_var: layout_choices[layout_names.index(v.get())],
+            lambda x, v=layout_var: v.set(layout_names[layout_choices.index(x)]
+                                          if x in layout_choices else layout_names[0]))
+        check("Other costumes: Square on the character select", "other_costumes")
+        check("More arenas: a second page in VS", "more_arenas")
+        check("Faster loading", "faster_loading")
+        check("Amber blood, as in the Japanese release", "japanese_blood")
+        check("Custom portraits, from an art pack", "custom_portraits")
+        ttk.Button(tab, text="Open art folder", command=self.open_art_folder, width=24).pack(anchor="w", pady=(2, 6))
+        ttk.Button(tab, text="Open Jukebox", command=lambda: self.tabs.select(self.jukebox_page), width=24).pack(anchor="w")
 
     def build_controls_tab(self):
         outer = ttk.Frame(self.tabs, padding=(16, 12, 4, 12))
